@@ -175,6 +175,7 @@ void main() {
       sub.pause();
       sub.resume();
       sub.close();
+      container.listen(provider, (a, b) {});
       notifier.state++;
       depNotifier.state++;
       container.invalidate(provider);

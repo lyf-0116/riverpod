@@ -9,6 +9,11 @@
 - Fixed reading `provider.notifier` throwing a type error when a generated
   `Notifier` is overridden with `overrideWithValue`. This requires regenerating
   the code with the latest `riverpod_generator`.
+- Paused subscriptions no longer make an `autoDispose` provider look unused.
+  Providers keep reacting to their dependencies while their listeners are
+  paused, so their state stays up to date.
+  Events emitted while a subscription is paused are now all replayed, in order,
+  when it resumes instead of only the last one.
 
 ## 3.5.0 - 2026-11-06
 

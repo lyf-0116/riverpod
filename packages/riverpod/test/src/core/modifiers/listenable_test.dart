@@ -107,7 +107,7 @@ void main() {
       verifyOnly(onDispose, onDispose());
     });
     test(
-      'addListener/removeListener handle pausing/resuming the associated provider',
+      'does not pause the associated provider while its subscription is alive',
       () async {
         final container = ProviderContainer.test();
         var cancelCount = 0;
@@ -123,7 +123,7 @@ void main() {
 
         await Future.microtask(() {});
 
-        expect(cancelCount, 1);
+        expect(cancelCount, 0);
         expect(resumeCount, 0);
 
         void listener() {}
@@ -131,15 +131,22 @@ void main() {
 
         await Future.microtask(() {});
 
-        expect(cancelCount, 1);
-        expect(resumeCount, 1);
+        expect(cancelCount, 0);
+        expect(resumeCount, 0);
 
         listenable.removeListener(listener);
 
         await Future.microtask(() {});
 
-        expect(cancelCount, 2);
-        expect(resumeCount, 1);
+        expect(cancelCount, 0);
+        expect(resumeCount, 0);
+
+        sub.close();
+
+        await Future.microtask(() {});
+
+        expect(cancelCount, 1);
+        expect(resumeCount, 0);
       },
     );
   });

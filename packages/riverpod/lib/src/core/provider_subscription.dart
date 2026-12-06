@@ -20,7 +20,7 @@ sealed class ProviderSubscription<OutT> {
   ///
   /// {@template riverpod.pause}
   /// Upon resuming the subscription, if any event was sent while paused,
-  /// the last event will be sent to the listener.
+  /// all events will be sent to the listener, in the order they were emitted.
   /// {@endtemplate}
   bool get isPaused;
 
@@ -112,10 +112,10 @@ sealed class ProviderSubscriptionImpl<OutT> extends ProviderSubscription<OutT>
   ProviderSubscriptionImpl<void>? _parent;
   bool _attachedToElement = false;
 
-  /// Whether an event was sent while this subscription was paused.
+  /// Events sent while this subscription was paused.
   ///
-  /// This enables re-rending the last missing event when the subscription is resumed.
-  ({(OutT?, OutT)? data, (Object, StackTrace)? error})? _missedCalled;
+  /// They are replayed in order when the subscription is resumed.
+  List<({(OutT?, OutT)? data, (Object, StackTrace)? error})>? _missedEvents;
   void Function(OutT? prev, OutT next) get _listener;
   OnError get _errorListener;
 
@@ -161,18 +161,19 @@ sealed class ProviderSubscriptionImpl<OutT> extends ProviderSubscription<OutT>
       super.resume();
 
       if (wasPaused && !isPaused) {
-        if (_missedCalled?.data case final event?) {
-          final prev = event.$1;
-          final next = event.$2;
+        final missedEvents = _missedEvents;
+        _missedEvents = null;
 
-          _missedCalled = null;
-          _notifyData(prev, next);
-        } else if (_missedCalled?.error case final event?) {
-          final error = event.$1;
-          final stackTrace = event.$2;
+        if (missedEvents != null) {
+          for (final event in missedEvents) {
+            if (closed) break;
 
-          _missedCalled = null;
-          _notifyError(error, stackTrace);
+            if (event.data case final data?) {
+              _notifyData(data.$1, data.$2);
+            } else if (event.error case final error?) {
+              _notifyError(error.$1, error.$2);
+            }
+          }
         }
       }
     }
@@ -210,7 +211,7 @@ sealed class ProviderSubscriptionImpl<OutT> extends ProviderSubscription<OutT>
   void _notifyData(OutT? prev, OutT next) {
     assert(!closed, 'cannot notify after close');
     if (isPaused) {
-      _missedCalled = (data: (prev, next), error: null);
+      (_missedEvents ??= []).add((data: (prev, next), error: null));
       return;
     }
 
@@ -220,7 +221,7 @@ sealed class ProviderSubscriptionImpl<OutT> extends ProviderSubscription<OutT>
   void _notifyError(Object error, StackTrace stackTrace) {
     assert(!closed, 'cannot notify after close');
     if (isPaused) {
-      _missedCalled = (data: null, error: (error, stackTrace));
+      (_missedEvents ??= []).add((data: null, error: (error, stackTrace)));
       return;
     }
 

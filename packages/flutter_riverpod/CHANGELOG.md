@@ -12,6 +12,10 @@
   and disposed is closed after the provider was created again. `ref.watch`
   then threw `called ProviderSubscription.read on a subscription that was closed`
   on every rebuild of the widget (#4806).
+- Paused subscriptions no longer make an `autoDispose` provider look unused
+  when a widget is covered by another route. Providers keep reacting to their
+  dependencies while covered, and events emitted while paused are now all
+  replayed, in order, when the widget is visible again.
 
 ## 3.5.0 - 2026-11-06
 

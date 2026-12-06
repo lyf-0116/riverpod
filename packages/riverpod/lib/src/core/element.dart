@@ -451,13 +451,15 @@ abstract class ProviderElement<StateT, ValueT> {
   var unsafeCheckIfMounted = true;
   $Ref<StateT, ValueT>? ref;
 
-  /// Whether this [ProviderElement] is actively in use.
+  /// Whether this [ProviderElement] has a subscription that is not paused.
   ///
-  /// A provider is considered not used if:
+  /// This only controls whether listeners are notified immediately. Paused
+  /// subscriptions still keep the provider alive; see [hasNonWeakListeners].
+  ///
+  /// A provider is considered not active if:
   /// - it has no listeners
+  /// - all of its listeners are paused
   /// - all of its listeners are "weak" (i.e. created with `listen(weak: true)`)
-  ///
-  /// See also [mayNeedDispose], called when [isActive] may have changed.
   bool get isActive => (listenerCount - pausedActiveSubscriptionCount) > 0;
 
   int get listenerCount => dependents?.length ?? 0;
@@ -885,9 +887,10 @@ The provider ${_debugCurrentlyBuildingElement!.origin} modified $origin while bu
     // It is redundant to request for a refresh during flushing as the rebuild
     // will happen immediately
     !_isFlushing
-        // Don't schedule refresh for paused providers. Those are paused after-all!
+        // Paused subscriptions still count as listeners, so the provider keeps
+        // computing its state while it is out of view.
         &&
-        isActive) {
+        hasNonWeakListeners) {
       container.scheduler.scheduleProviderRefresh(this);
     }
 
@@ -1101,17 +1104,6 @@ The provider ${_debugCurrentlyBuildingElement!.origin} modified $origin while bu
         subs.add(sub);
       }
     });
-
-    // The provider was initialized with a paused subscription. As such, we
-    // need to immediately call onCancel to respect life-cycles.
-    if (!sub.weak &&
-        !_didCancelOnce &&
-        !isActive &&
-        (sub.isPaused || !sub.impl.active)) {
-      _didCancelOnce = true;
-      _runCallbacks(container, ref?._onCancelListeners);
-      onCancel();
-    }
   }
 
   void removeDependentSubscription(
@@ -1247,18 +1239,18 @@ $this''',
   }
 
   void _onChangeSubscription(ProviderSubscription sub, void Function() apply) {
-    final wasActive = isActive;
+    final wasListening = hasNonWeakListeners;
     final previousListenerCount = listenerCount;
     _assertValidInternalPauseState();
     apply();
     _assertValidInternalPauseState();
 
-    switch ((wasActive: wasActive, isActive: isActive)) {
-      case (wasActive: false, isActive: true) when _didCancelOnce:
+    switch ((wasListening: wasListening, isListening: hasNonWeakListeners)) {
+      case (wasListening: false, isListening: true) when _didCancelOnce:
         _runCallbacks(container, ref?._onResumeListeners);
         onResume();
 
-      case (wasActive: true, isActive: false):
+      case (wasListening: true, isListening: false):
         _didCancelOnce = true;
         _runCallbacks(container, ref?._onCancelListeners);
         onCancel();
@@ -1290,7 +1282,11 @@ $this''',
     if (provider.isAutoDispose) {
       final links = ref?._keepAliveLinks;
 
-      if (!isActive && (links == null || links.isEmpty)) {
+      // Paused subscriptions still represent someone watching the provider.
+      // They must not be treated as "no listener" while the provider is
+      // temporarily out of view. They are disposed once the subscription is
+      // actually closed.
+      if (!hasNonWeakListeners && (links == null || links.isEmpty)) {
         container.scheduler.scheduleProviderDispose(this);
       }
     }

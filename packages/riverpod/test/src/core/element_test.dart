@@ -441,7 +441,7 @@ void main() {
     );
 
     test(
-      'Adding a listener on a provider with only paused proxy subscriptions unpauses the provider',
+      'Adding a listener on a provider with only paused proxy subscriptions does not resume it',
       () async {
         // Regression test for when "resume" somehow triggers too late
         final container = ProviderContainer.test();
@@ -455,7 +455,7 @@ void main() {
         clearInteractions(onResume);
 
         container.listen(dep, (_, _) {});
-        verifyOnly(onResume, onResume.call());
+        verifyZeroInteractions(onResume);
       },
     );
 
@@ -1637,6 +1637,59 @@ void main() {
 
           verify(onDispose()).called(1);
           verifyNoMoreInteractions(onDispose);
+        },
+      );
+
+      test('paused listeners keep the provider alive until closed', () async {
+        final container = ProviderContainer.test();
+        var buildCount = 0;
+        final onDispose = OnDisposeMock();
+        final provider = Provider.autoDispose((ref) {
+          buildCount++;
+          ref.onDispose(onDispose.call);
+          return 42;
+        });
+
+        final sub = container.listen(provider, (_, _) {});
+        final element = container.readProviderElement(provider);
+
+        sub.pause();
+        await container.pump();
+
+        expect(buildCount, 1);
+        expect(container.readProviderElement(provider), same(element));
+        verifyZeroInteractions(onDispose);
+
+        sub.close();
+        await container.pump();
+
+        expect(buildCount, 1);
+        verify(onDispose()).called(1);
+        verifyNoMoreInteractions(onDispose);
+      });
+
+      test(
+        'pausing and resuming within the same frame does not rebuild',
+        () async {
+          final container = ProviderContainer.test();
+          var buildCount = 0;
+          final onDispose = OnDisposeMock();
+          final provider = Provider.autoDispose((ref) {
+            buildCount++;
+            ref.onDispose(onDispose.call);
+            return 42;
+          });
+
+          final sub = container.listen(provider, (_, _) {});
+          final element = container.readProviderElement(provider);
+
+          sub.pause();
+          sub.resume();
+          await container.pump();
+
+          expect(buildCount, 1);
+          expect(container.readProviderElement(provider), same(element));
+          verifyZeroInteractions(onDispose);
         },
       );
 

@@ -79,7 +79,7 @@ void main() {
     );
 
     test(
-      'Resuming a paused subscription with missed data emits the last event',
+      'Resuming a paused subscription with missed data emits all events in order',
       () async {
         final container = ProviderContainer.test();
         final provider = NotifierProvider<DeferredNotifier<int>, int>(
@@ -98,7 +98,8 @@ void main() {
 
         sub.resume();
 
-        verifyOnly(listener, listener(1, 2));
+        verifyInOrder([listener(0, 1), listener(1, 2)]);
+        verifyNoMoreInteractions(listener);
 
         sub.resume();
 
@@ -167,7 +168,7 @@ void main() {
     });
 
     group('when a dependency changed during the pause', () {
-      test('notifies the listener once with the latest value', () {
+      test('notifies the listener of every value in order', () async {
         final container = ProviderContainer.test();
         final dep = NotifierProvider<DeferredNotifier<int>, int>(
           () => DeferredNotifier((ref, _) => 0),
@@ -179,9 +180,13 @@ void main() {
 
         sub.pause();
         container.read(dep.notifier).state++;
+        await container.pump();
+        container.read(dep.notifier).state++;
+        await container.pump();
         sub.resume();
 
-        verifyOnly(listener, listener(0, 1));
+        verifyInOrder([listener(0, 1), listener(1, 2)]);
+        verifyNoMoreInteractions(listener);
       });
     });
   });

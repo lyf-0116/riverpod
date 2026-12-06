@@ -192,7 +192,7 @@ class ProviderScheduler {
     /// child will automatically refresh its parent when it will try to read it
     for (var i = 0; i < stateToRefresh.length; i++) {
       final element = stateToRefresh[i];
-      if (element.isActive) element.flush();
+      if (element.hasNonWeakListeners) element.flush();
     }
 
     if (kDebugMode) _builtWithinFrame = null;
@@ -216,7 +216,7 @@ class ProviderScheduler {
       'Tried to dispose ${element.origin}, but it does not belong to this scheduler',
     );
     assert(
-      !element.isActive,
+      !element.hasNonWeakListeners,
       'Tried to dispose ${element.origin} , but still has listeners',
     );
 

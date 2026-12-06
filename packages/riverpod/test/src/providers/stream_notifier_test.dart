@@ -69,7 +69,7 @@ void main() {
       await expectLater(future, throwsA(isA<ProviderDisposedException>()));
     });
 
-    test('Pauses the Stream when the provider is paused', () {
+    test('Does not pause the Stream when the subscription is paused', () {
       final streamController = StreamController<int>();
       addTearDown(streamController.close);
 
@@ -93,13 +93,18 @@ void main() {
 
       sub.pause();
 
-      verifyOnly(onSubPause, onSubPause());
+      verifyZeroInteractions(onSubPause);
       verifyZeroInteractions(onSubResume);
 
       sub.resume();
 
-      verifyOnly(onSubResume, onSubResume());
+      verifyZeroInteractions(onSubResume);
       verifyNoMoreInteractions(onSubPause);
+
+      sub.close();
+
+      verifyOnly(onSubPause, onSubPause());
+      verifyZeroInteractions(onSubResume);
     });
 
     test('keeps post-await dependencies alive during rebuild', () async {

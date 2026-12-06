@@ -154,13 +154,15 @@ sealed class Ref implements BaseRef, MutationTarget {
   /// Whether this [Ref] is currently **paused** (no active, non-paused listeners).
   ///
   /// A provider is paused when all of its listeners are removed or temporarily
-  /// inactive. The state remains in memory but stops notifying listeners until
-  /// it resumes (triggering [onResume]).
+  /// inactive. While listeners are merely inactive, the state remains in memory
+  /// and keeps reacting to its dependencies, but stops notifying listeners until
+  /// it resumes.
   ///
   /// This can happen, for example, when the provider’s listeners are inside a
   /// widget that is not visible due to **TickerMode** being disabled. Paused
-  /// providers may later resume without being disposed, unless marked
-  /// `autoDispose` without a [keepAlive] link.
+  /// providers may later resume without being disposed. When marked
+  /// `autoDispose`, their paused subscriptions still keep the provider alive
+  /// until they are closed.
   ///
   /// Note that during an asynchronous gap in `build`, a provider might become
   /// paused before the awaited code resumes. In such cases, [onCancel] may have

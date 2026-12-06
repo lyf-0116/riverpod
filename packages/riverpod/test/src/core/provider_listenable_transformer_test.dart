@@ -98,11 +98,16 @@ void main() {
     notifier.state = 3;
     sub.resume();
 
-    verifyOnly(
-      listenerTransformer,
-      listenerTransformer(const AsyncData(0), const AsyncData(3)),
-    );
-    verifyOnly(listener, listener('Hello 0', 'Hello 3'));
+    verifyInOrder([
+      listenerTransformer(const AsyncData(0), const AsyncData(1)),
+      listenerTransformer(const AsyncData(1), const AsyncData(3)),
+    ]);
+    verifyNoMoreInteractions(listenerTransformer);
+    verifyInOrder([
+      listener('Hello 0', 'Hello 1'),
+      listener('Hello 1', 'Hello 3'),
+    ]);
+    verifyNoMoreInteractions(listener);
     expect(sub.read(), 'Hello 3');
 
     sub.pause();
