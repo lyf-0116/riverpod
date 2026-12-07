@@ -745,6 +745,146 @@ void main() {
           expect(container.read(provider), const AsyncData(1));
         },
       );
+
+      test(
+        'marks the previous value as invalid while a dependency is reloading',
+        () async {
+          final container = ProviderContainer.test();
+          final dep = NotifierProvider(() => SettableNotifier((ref) => 0));
+          var completer = Completer<int>();
+          final provider = FutureProvider<int>((ref) {
+            ref.watch(dep);
+            return completer.future;
+          });
+
+          container.listen(provider, (_, _) {});
+          completer.complete(42);
+          await container.read(provider.future);
+
+          completer = Completer<int>();
+          container.read(dep.notifier).state++;
+
+          final reloading = container.read(provider);
+          expect(reloading.isReloading, true);
+          expect(reloading.hasValue, true);
+          expect(reloading.hasValidValue, false);
+          expect(reloading.validValue, null);
+
+          completer.complete(21);
+          await container.read(provider.future);
+
+          final updated = container.read(provider);
+          expect(updated, const AsyncData(21));
+          expect(updated.hasValidValue, true);
+          expect(updated.validValue, 21);
+        },
+      );
+
+      test('keeps the previous value valid during a manual refresh', () async {
+        final container = ProviderContainer.test();
+        var completer = Completer<int>();
+        final provider = FutureProvider<int>((ref) => completer.future);
+
+        container.listen(provider, (_, _) {});
+        completer.complete(42);
+        await container.read(provider.future);
+
+        completer = Completer<int>();
+        container.invalidate(provider);
+
+        final refreshing = container.read(provider);
+        expect(refreshing.isRefreshing, true);
+        expect(refreshing.hasValidValue, true);
+        expect(refreshing.validValue, 42);
+
+        completer.complete(21);
+        await container.read(provider.future);
+
+        expect(container.read(provider).validValue, 21);
+      });
+
+      test(
+        'keeps a manual refresh seamless when a dependency changes',
+        () async {
+          final container = ProviderContainer.test();
+          final dep = NotifierProvider(() => SettableNotifier((ref) => 0));
+          var completer = Completer<int>();
+          final provider = FutureProvider<int>((ref) {
+            ref.watch(dep);
+            return completer.future;
+          });
+          final states = <AsyncValue<int>>[];
+
+          container.listen(provider, (_, next) => states.add(next));
+          completer.complete(42);
+          await container.read(provider.future);
+
+          completer = Completer<int>();
+          container.invalidate(provider);
+          expect(container.read(provider).isRefreshing, true);
+          container.read(dep.notifier).state++;
+
+          final state = container.read(provider);
+          expect(state.isReloading, true);
+          expect(state.isRefreshing, false);
+          expect(state.hasValidValue, false);
+
+          completer.complete(21);
+          await container.read(provider.future);
+
+          final skeletonStates = states.where(
+            (value) => value.isLoading && !value.hasValue,
+          );
+          expect(skeletonStates, isEmpty);
+          expect(states.where((value) => value.isReloading), hasLength(1));
+        },
+      );
+
+      test(
+        'does not treat the previous value as valid after a reload fails',
+        () async {
+          final container = ProviderContainer.test();
+          final dep = NotifierProvider(() => SettableNotifier((ref) => 0));
+          var shouldThrow = false;
+          final provider = FutureProvider<int>((ref) async {
+            ref.watch(dep);
+            if (shouldThrow) {
+              return Future<int>.error('failure', StackTrace.empty);
+            }
+            return 42;
+          }, retry: (_, _) => null);
+
+          container.listen(provider, (_, _) {});
+          await container.read(provider.future);
+
+          shouldThrow = true;
+          container.read(dep.notifier).state++;
+
+          container
+              .read(provider.future)
+              .then((_) => fail('expected reload to fail'))
+              .ignore();
+          await container.pump();
+          final failure = container.read(provider);
+
+          expect(failure, isA<AsyncError<int>>());
+          expect(failure.hasError, true);
+          expect(failure.hasValue, true);
+          expect(failure.hasValidValue, false);
+          expect(failure.validValue, null);
+
+          shouldThrow = false;
+          container.invalidate(provider);
+
+          final retrying = container.read(provider);
+          expect(retrying.isLoading, true);
+          expect(retrying.hasValidValue, false);
+          expect(retrying.validValue, null);
+
+          await container.read(provider.future);
+          expect(container.read(provider).validValue, 42);
+        },
+      );
     });
 
     group('scoping', () {

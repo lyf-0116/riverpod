@@ -1405,6 +1405,60 @@ void main() {
     );
   });
 
+  group('hasValidValue', () {
+    test('is false for a stale value inherited from a reload', () {
+      final staleValue = const AsyncLoading<int>().copyWithPrevious(
+        const AsyncData(42),
+        isRefresh: false,
+      );
+
+      expect(staleValue.hasValue, true);
+      expect(staleValue.value, 42);
+      expect(staleValue.hasValidValue, false);
+      expect(staleValue.validValue, null);
+
+      final staleError = const AsyncError<int>(
+        'err',
+        StackTrace.empty,
+      ).copyWithPrevious(const AsyncData(42), isRefresh: false);
+
+      expect(staleError.hasValue, true);
+      expect(staleError.value, 42);
+      expect(staleError.hasValidValue, false);
+      expect(staleError.validValue, null);
+    });
+
+    test('is true for a value preserved by a refresh', () {
+      final refreshingValue = const AsyncLoading<int>().copyWithPrevious(
+        const AsyncData(42),
+      );
+
+      expect(refreshingValue.hasValidValue, true);
+      expect(refreshingValue.validValue, 42);
+
+      final refreshError = const AsyncError<int>(
+        'err',
+        StackTrace.empty,
+      ).copyWithPrevious(const AsyncData(42));
+
+      expect(refreshError.hasValidValue, true);
+      expect(refreshError.validValue, 42);
+    });
+
+    test('keeps a stale value invalid after another refresh', () {
+      final staleValue = const AsyncLoading<int>().copyWithPrevious(
+        const AsyncData(42),
+        isRefresh: false,
+      );
+      final refreshedStaleValue = const AsyncLoading<int>().copyWithPrevious(
+        staleValue,
+      );
+
+      expect(refreshedStaleValue.hasValidValue, false);
+      expect(refreshedStaleValue.validValue, null);
+    });
+  });
+
   test('toString', () {
     expect(const AsyncValue.data(42).toString(), 'AsyncData<int>(value: 42)');
     expect(

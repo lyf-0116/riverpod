@@ -1,5 +1,8 @@
 ## Unreleased patch
 
+- Add `AsyncValue.hasValidValue` and `AsyncValue.validValue` to distinguish
+  current values from stale values retained while a dependency is reloading.
+- Preserve the reload source when an `AsyncError` inherits the previous value.
 - Fix the deprecation messages of `exists` pointing to `provider.exist`, which does not exist, instead of `provider.exists`. (thanks to @BiAksoy)
 - Fix the devtool failing to refresh when several tools inspect an application at the same time.
 - Fix an `autoDispose` provider being disposed while still listened to or kept

@@ -146,6 +146,21 @@ extension AsyncValueExtensions<ValueT> on AsyncValue<ValueT> {
   /// to also be true.
   bool get hasValue => _value != null;
 
+  /// Whether [value] still belongs to the current provider computation.
+  ///
+  /// This differs from [hasValue] when a provider rebuilds because one of its
+  /// dependencies changed. In that case, the previous value is still exposed
+  /// through [value], but is flagged as stale until the new computation
+  /// completes. A value preserved by a manual refresh/invalidation remains
+  /// valid.
+  bool get hasValidValue =>
+      hasValue && valueFilled?.source != DataSource.reload;
+
+  /// The current [value], or `null` if the value is stale.
+  ///
+  /// See [hasValidValue] for the difference between current and stale values.
+  ValueT? get validValue => hasValidValue ? value : null;
+
   /// Whether [error] is not null.
   ///
   /// Even if [hasError] is true, it is still possible for [hasValue]/[isLoading]
@@ -902,6 +917,10 @@ final class AsyncError<ValueT> extends AsyncResult<ValueT> {
     AsyncValue<ValueT> previous, {
     bool isRefresh = true,
   }) {
-    return AsyncError._(_error, loading: _loading, value: previous._value);
+    final previousValue = isRefresh
+        ? previous._value
+        : previous._value?.copyWith(source: (DataSource.reload,));
+
+    return AsyncError._(_error, loading: _loading, value: previousValue);
   }
 }

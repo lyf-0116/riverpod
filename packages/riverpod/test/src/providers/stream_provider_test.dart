@@ -407,6 +407,31 @@ void main() {
           expect(container.read(provider), const AsyncData(1));
         },
       );
+
+      test(
+        'marks the previous value as invalid while a dependency is reloading',
+        () async {
+          final container = ProviderContainer.test();
+          final dep = NotifierProvider(() => SettableNotifier((ref) => 0));
+          final provider = StreamProvider(
+            (ref) => Stream.value(ref.watch(dep)),
+          );
+
+          container.listen(provider, (_, _) {});
+          await container.read(provider.future);
+
+          container.read(dep.notifier).state++;
+          final reloading = container.read(provider);
+
+          expect(reloading.isReloading, true);
+          expect(reloading.hasValue, true);
+          expect(reloading.hasValidValue, false);
+          expect(reloading.validValue, null);
+
+          await container.read(provider.future);
+          expect(container.read(provider).validValue, 1);
+        },
+      );
     });
 
     group('scoping', () {
